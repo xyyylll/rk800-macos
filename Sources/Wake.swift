@@ -131,7 +131,7 @@ final class WakeArt {
         let phase=2*Double.pi*s.clock/Timing.duration
         let frame = pose ?? s.expression
         let pulse = s.light
-        let strength = frame.lamp.value { $0.strength }
+        let strength = frame.lightStrength
         // Keep a single metal rim. Only the tinted glass inside it crossfades.
         var total = 0.0
         for mode in Mode.allCases {

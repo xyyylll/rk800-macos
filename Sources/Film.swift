@@ -119,7 +119,7 @@ func desktopDemo() throws {
         (3.10,pt(1373,635)),(3.95,pt(1464,628)),(4.64,pt(1250,680)),
         (5.28,pt(1440,590)),(6.40,pt(1202,467)),(7.18,pt(917,387)),
         (26.4,pt(917,387)),(28.0,pt(1204,480)),(28.6,pt(1204,480)),(29.74,pt(976,500))]
-    var pet=Companion()
+    var pet=Companion(seed:3)
     var cachedBack:CGImage?
     var lastZoom = -1.0
     for i in 0..<(30*60) {
@@ -136,7 +136,7 @@ func desktopDemo() throws {
             let relative=pt(Double(pointer.x-center.x)/60,Double(center.y-pointer.y)/60)
             if i==60 || i==1686 {pet.toggle()}
             if i==390 {pet.showAll()}
-            pet.advance(1/60,cursor:t>5.28 && t<6.4 ? nil : relative)
+            pet.advance(1/60,cursor:t>5.28 && t<6.4 ? nil : relative,allowContact:false)
             if contact && !indices.contains(i) {return}
             let zoom=wide ? 0 : ease((t-6.8)/1.55)-ease((t-25.45)/1.6)
             let z=1+2.7*zoom

@@ -88,7 +88,7 @@ final class Acting {
         c.translateBy(x:center.x,y:center.y);c.scaleBy(x:size/600,y:size/600)
         c.interpolationQuality = .high
         let box=CGRect(x:-300,y:-300,width:600,height:600)
-        let power=f.lamp.value{$0.strength}
+        let power=f.lightStrength
         let levels=Mode.allCases.map{mode in f.lamp.value{$0.mode==mode ? 1:0}}
         let phase=clock*2*Double.pi/Reel.length
         let breath=0.046*sin(phase*4)

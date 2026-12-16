@@ -5,6 +5,7 @@ final class Disc:NSView {
     let art = CompanionArt()
     var cursor:CGPoint?
     private var press:Press?
+    var hovering:CGPoint? {press == nil ? cursor : nil}
     private var area:NSTrackingArea?
     override func accessibilityPerformPress() -> Bool {
         owner?.tap()
@@ -37,6 +38,7 @@ final class Disc:NSView {
         if event.modifierFlags.contains(.control) {rightMouseDown(with:event);return}
         track(event)
         guard let w=window,cursor != nil else {return}
+        owner?.interruptInput()
         press=Press(start:w.convertPoint(toScreen:event.locationInWindow),origin:w.frame.origin,time:event.timestamp)
     }
     override func mouseDragged(with event:NSEvent) {
@@ -53,7 +55,7 @@ final class Disc:NSView {
         else if gesture.isTap(at:event.timestamp,inside:cursor != nil) {owner?.tap()}
     }
     override func rightMouseDown(with event:NSEvent) {
-        cursor=nil
+        owner?.interruptInput()
         if let menu=owner?.makeMenu() {NSMenu.popUpContextMenu(menu,with:event,for:self)}
     }
 }

@@ -4,6 +4,9 @@ import AppKit
 // Actions interrupt from the current pose, including during shutdown.
 struct Companion {
     private(set) var power: Power
+    private(set) var idle: Idle
+    private(set) var contact = Contact()
+    private var interruptedBlink = 0.0
     private var from = Performance(.calm)
     private var age = 2.0
     private(set) var selected: Mood?
@@ -15,23 +18,46 @@ struct Companion {
     private(set) var colorTime: Double?
     private var tintBeforeDemo: Mode?
 
-    init(on: Bool = false, tint: Mode? = nil) {
+    init(on: Bool = false, tint: Mode? = nil, seed: UInt64 = .random(in:0...UInt64.max)) {
+        idle = Idle(seed:seed)
         power = Power(on:on)
         self.tint = tint
     }
 
-    var wake: WakeState { power.state }
+    var wake: WakeState {
+        var state = power.state
+        let blink = contact.blink(idle.blinkWeight)
+        state.blink = (blink + interruptedBlink*(1-ease(age/0.21))) * state.awake
+        state.blink = min(1,max(0,state.blink))
+        return state
+    }
+    var natural: Bool { selected == nil && demoTime == nil }
     var on: Bool { power.on }
     var mood: Mood { demoTime.map(Reel.caption) ?? selected ?? .calm }
 
+    // Mix the actual pose, including gaze and sleep, before applying the lamp override.
     private var acting: Performance {
-        if let t = demoTime, t >= 0 { return Reel.pose(t) }
-        return from.moving(to:selected ?? .calm, seconds:age)
+        contact.pose(basePose, sleepy:idle.sleepy)
     }
 
-    private var lamp: Mix {
-        let original = acting.lamp
-        var target = Mood.calm.unit*(1-wake.awake) + original*wake.awake
+    private var basePose: Performance {
+        if let t = demoTime, t >= 0 { return Reel.pose(t) }
+        let k = natural ? ease(age/1.1) : 0
+        if k == 1 { return idle.output }
+        var pose = from.moving(to:selected ?? .calm, seconds:age)
+        if k > 0 {
+            let rest = idle.output
+            pose.lids = pose.lids*(1-k) + rest.lids*k
+            pose.eyebrows = pose.eyebrows*(1-k) + rest.eyebrows*k
+            pose.mouth = pose.mouth*(1-k) + rest.mouth*k
+            pose.lamp = pose.lamp*(1-k) + rest.lamp*k
+            pose.gaze = pose.gaze*(1-k) + rest.gaze*k
+        }
+        return pose
+    }
+
+    private func lamp(for original: Mix) -> Mix {
+        var target = original
         if let tint {
             let tone: Mood = tint == .yellow ? .focus : tint == .red ? .startled : .calm
             target = tone.unit
@@ -42,22 +68,21 @@ struct Companion {
 
     var frame: Performance {
         var f = acting
-        let base = wake.expression
-        let natural = selected == nil && demoTime == nil
-        let blend = wake.awake
-        let idle = natural ? ease(age/1.1) : 0
-        // Reuse the preview's subtle smile, blink and independent glances only at rest.
-        func layer(_ pose: Mix, _ rest: Mix) -> Mix {
-            pose*(blend*(1-idle)) + rest*(1-blend*(1-idle))
+        let state = wake
+        let opening = state.expression
+        let k = state.awake
+        if k < 1 {
+            f.lids = f.lids*k + opening.lids*(1-k)
+            f.eyebrows = f.eyebrows*k + opening.eyebrows*(1-k)
+            f.mouth = f.mouth*k + opening.mouth*(1-k)
+            f.lamp = f.lamp*k + Mood.calm.unit*(1-k)
         }
-        f.lids = layer(f.lids,base.lids)
-        f.eyebrows = layer(f.eyebrows,base.eyebrows)
-        f.mouth = layer(f.mouth,base.mouth)
-        // A gaze is affine. Override its direction instead of adding two offsets.
-        let tracking = max(attention,idle)
-        let mix = 1 - blend*(1-tracking)
-        f.gaze = f.gaze*(1-mix)+base.gaze*mix
-        f.lamp = lamp
+        // Idle already has the preview's pointer response. Other poses use the power gaze.
+        let tracked = attention * (natural ? 1-ease(age/1.1) : 1)
+        let gazeBlend = k*(1-tracked)
+        f.gaze = f.gaze*gazeBlend + opening.gaze*(1-gazeBlend)
+        f.brightness = f.lamp.value { $0.strength }
+        f.lamp = lamp(for:f.lamp)
         return f
     }
 
@@ -67,12 +92,12 @@ struct Companion {
     }
 
     mutating func choose(_ mood: Mood?) {
-        let old = wake.progress == 1 ? frame : acting
+        let old = acting
+        interruptedBlink = contact.blink(idle.blinkWeight) - idle.blinkWeight + interruptedBlink*(1-ease(age/0.21))
+        contact = Contact()
         if mood != nil && !on { power.tap() }
-        let oldLamp = acting.lamp
         from = old
-        // Preserve the unmodified lamp channel even when a manual tint is active.
-        from.lamp = oldLamp
+        idle.resetRest()
         selected = mood
         age = 0
         demoTime = nil
@@ -87,7 +112,7 @@ struct Companion {
     }
 
     mutating func setTint(_ value: Mode?) {
-        previousLamp = lamp
+        previousLamp = frame.lamp
         tint = value
         lampAge = 0
         colorTime = nil
@@ -98,8 +123,21 @@ struct Companion {
         setTint(.ice)
         colorTime = 0
     }
-    mutating func advance(_ dt: Double, cursor: CGPoint?) {
-        power.step(dt, pointer:cursor)
+    mutating func showDoze() {
+        if !on { power.tap() }
+        choose(nil)
+        idle.skipWait()
+    }
+    mutating func cancelInput() { contact.cancelInput() }
+
+    mutating func advance(_ dt: Double, cursor: CGPoint?, follow: Bool = true, allowContact: Bool = true) {
+        power.step(dt, pointer:follow ? cursor : nil)
+        if on && power.state.progress == 1 {
+            idle.advance(dt, pointer:cursor, natural:natural, follow:follow)
+            if natural && allowContact {
+                contact.advance(dt, pointer:colorTime == nil ? cursor : nil, follow:follow)
+            }
+        }
         attention += ((power.aim == nil ? 0.0 : 1.0)-attention)*(1-exp(-16*dt))
         lampAge += dt
         if let t = colorTime {

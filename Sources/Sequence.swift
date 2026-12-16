@@ -23,6 +23,9 @@ extension SIMD8 where Scalar == Double {
 }
 struct Performance {
     var gaze, lids, eyebrows, mouth, lamp:Mix
+    // Manual color overrides preserve the original brightness of both lights.
+    var brightness:Double?
+    var lightStrength:Double { brightness ?? lamp.value { $0.strength } }
     init(_ mood:Mood) {
         gaze=mood.unit;lids=gaze;eyebrows=gaze;mouth=gaze;lamp=gaze
     }

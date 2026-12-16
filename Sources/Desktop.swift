@@ -7,6 +7,7 @@ private let sizes = [88, 120, 156, 196]
 final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let panel=NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let view=Disc(frame:.zero)
+    private let notice=ContactNotice()
     private var status:NSStatusItem!
     private var link:CADisplayLink?
     private var lastTime=0.0
@@ -29,6 +30,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
         view.setAccessibilityLabel("RK800 · 单击开关，右键切换表情")
+        view.setAccessibilityHelp("自然待机时，在头发上轻扫两个来回，或在眼睛附近停留 4 秒。")
         panel.isOpaque=false;panel.backgroundColor = .clear;panel.hasShadow=false
         panel.isFloatingPanel=true;panel.level = .floating;panel.hidesOnDeactivate=false
         panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
@@ -66,7 +68,12 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         prefs.set(NSStringFromPoint(center),forKey:"center")
     }
     private var center:CGPoint {CGPoint(x:panel.frame.midX,y:panel.frame.midY)}
-    func settle() {move(center);view.cursor=nil;updateRate()}
+    func interruptInput() {
+        view.cursor=nil
+        pet.cancelInput()
+        notice.hide()
+    }
+    func settle() {move(center);interruptInput();updateRate()}
     func applicationDidChangeScreenParameters(_ notification: Notification) {settle()}
     func windowDidChangeScreen(_ notification: Notification) {updateRate()}
     private func updateRate() {
@@ -84,7 +91,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let now=CACurrentMediaTime()
         let dt=lastTime>0 ? now-lastTime : 0
         lastTime=now
-        pet.advance(min(0.08,dt),cursor:tracking ? view.cursor:nil)
+        pet.advance(min(0.08,dt),cursor:view.hovering,follow:tracking)
+        notice.update(pet.contact,beside:panel)
         view.needsDisplay=true
         if dt>0 && now-sampleStart>0.5 {metrics.append(dt)}
         if now-sampleStart>=5.5 && !metrics.isEmpty {
@@ -104,9 +112,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         }
     }
     private func updatePlayback(){
+        if paused || !panel.isVisible {interruptInput()}
         link?.isPaused = paused || !panel.isVisible
         lastTime=0;sampleStart=CACurrentMediaTime();metrics.removeAll()
     }
+    func menuWillOpen(_ menu:NSMenu){interruptInput()}
     func menuNeedsUpdate(_ menu:NSMenu){populate(menu)}
     func makeMenu()->NSMenu {let m=NSMenu();populate(m);return m}
     private func populate(_ m:NSMenu) {
@@ -129,6 +139,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             i.state=(pet.demoTime==nil && mood==pet.selected) ? .on:.off
         }
         add(pet.demoTime == nil ? "演示七种表情" : "结束表情演示",17)
+        add("演示犯困与唤醒",18)
         add(paused ? "继续动画" : "暂停动画",11)
         m.addItem(.separator())
         add(pet.colorTime != nil ? "结束灯效演示" : "演示三色灯效 · 9 秒",12)
@@ -148,8 +159,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         m.addItem(.separator());add("退出 RK800",15,false,"q")
     }
     @objc private func command(_ item:NSMenuItem){
+        interruptInput()
         switch item.tag {
-        case 10:tracking.toggle();prefs.set(!tracking,forKey:"noFollow");view.cursor=nil
+        case 10:tracking.toggle();prefs.set(!tracking,forKey:"noFollow")
         case 11:paused.toggle();updatePlayback()
         case 12:pet.colors();resume()
         case 16:tap()
@@ -157,13 +169,16 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             if pet.demoTime != nil {pet.choose(nil)}
             else {pet.showAll();prefs.removeObject(forKey:"tint")}
             resume()
+        case 18:
+            pet.showDoze()
+            resume()
         case 30...37:
             pet.choose(Mood(rawValue:item.tag-31))
             resume()
         case 13:
             let s=screenAtPointer().visibleFrame
             move(CGPoint(x:s.maxX-size/2-34,y:s.midY));panel.orderFrontRegardless();updatePlayback()
-        case 14:view.cursor=nil;if panel.isVisible {panel.orderOut(nil)} else {panel.orderFrontRegardless()};updatePlayback()
+        case 14:if panel.isVisible {panel.orderOut(nil)} else {panel.orderFrontRegardless()};updatePlayback()
         case 15:NSApp.terminate(nil)
         case 19...22:
             let tone=Mode(rawValue:item.tag-20)
@@ -171,7 +186,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             prefs.set(tone?.rawValue,forKey:"tint")
             resume()
         default:
-            if sizes.contains(item.tag){view.cursor=nil;let p=center;size=Double(item.tag);prefs.set(item.tag,forKey:"size");move(p);view.needsDisplay=true}
+            if sizes.contains(item.tag){let p=center;size=Double(item.tag);prefs.set(item.tag,forKey:"size");move(p);view.needsDisplay=true}
         }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{
