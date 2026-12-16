@@ -2,13 +2,15 @@
 
 一枚常驻 macOS 桌面的圆形铭牌。单击唤醒康纳，把鼠标从圆盘里移出去，他会收回视线，继续陪你。
 
-[下载最新版](https://github.com/xyyylll/rk800-macos/releases/latest) · [观看 84 秒演示](https://github.com/xyyylll/rk800-macos/releases/download/v2.3.0/RK800-B1-Showcase.mp4) · Apple Silicon · macOS 14 或更高版本
+[下载正式版](https://github.com/xyyylll/rk800-macos/releases/latest/download/RK800-B1-macOS-arm64.zip) · [观看 84 秒演示](https://github.com/xyyylll/rk800-macos/releases/download/v1.0.0/RK800-B1-Showcase.mp4) · Apple Silicon · macOS 14 或更高版本
 
 ![满意表情和冰蓝灯环，底部表情指示仅用于视频](docs/preview.png)
 
+**[v1.0 首个正式版](https://github.com/xyyylll/rk800-macos/releases/tag/v1.0.0)** · 此前的 v2.x 为开发阶段的试作编号。正式版本从 v1.0 开始。
+
 ## 使用
 
-下载 Release 中的 `RK800-B1-macOS-arm64.zip`，解压后打开 `RK800 B1.app`。应用使用本地 ad hoc 签名，未经过 Apple 公证。若系统限制运行，可按下方步骤从源码构建。
+升级前请先退出旧版 RK800。下载 Release 中的 `RK800-B1-macOS-arm64.zip`，解压后打开 `RK800 B1.app`。应用使用本地 ad hoc 签名，未经过 Apple 公证。若系统限制运行，可按下方步骤从源码构建。
 
 | 操作 | 效果 |
 | --- | --- |
@@ -56,7 +58,7 @@ open "$app"
 
 ## 桌面演示
 
-[v2.3.0 完整演示](https://github.com/xyyylll/rk800-macos/releases/download/v2.3.0/RK800-B1-Showcase.mp4) 共 84 秒，1512 × 982，60 fps。支持 MP4 章节的播放器可以直接跳转。
+[v1.0 完整演示](https://github.com/xyyylll/rk800-macos/releases/download/v1.0.0/RK800-B1-Showcase.mp4) 共 84 秒，1512 × 982，60 fps。支持 MP4 章节的播放器可以直接跳转。
 
 | 起点 | 内容 |
 | --- | --- |
@@ -64,12 +66,6 @@ open "$app"
 | 00:27.5 | 对视、偷看、求摸摸、连续摸头、装睡和首次觉醒 |
 
 演示由应用的绘制代码生成，使用系统壁纸、模拟指针和预设的互动进度。底部章节名和动作字幕只出现在视频里。演示不会读取或修改本机进度。
-
-### 以往版本
-
-[v2.2.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.2.0) 提供三段 60 fps 交互预览。[摸头与对视](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Contact.mp4)展示了灯色变化和「软件不稳定 ↑」提示。[自然待机](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Idle.mp4)和[犯困与唤醒](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Doze.mp4)展示了日常小动作。预览中的操作引导和进度条只在视频中出现。
-
-[v2.0.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.0.0) 保留了两段 30 秒、60 fps 的桌面演示。全景版保持 1512 × 982 的桌面比例，特写版在拖动后拉近镜头。视频使用应用的实际绘制代码、系统 Sonoma 壁纸和模拟指针，表情字幕仅在特写版出现。
 
 如需自行导出，请在 macOS 图形会话中安装 FFmpeg 后运行以下命令。
 
@@ -80,5 +76,9 @@ bash scripts/export.sh "$app" build/closeup.mp4
 bash scripts/export.sh "$app" build/wide.mp4 --wide
 bash scripts/export.sh "$app" build/interactions.mp4 --interactions
 ```
+
+## 试作版本存档
+
+早期演示和安装包保留在 [v2.0.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.0.0)、[v2.2.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.2.0) 和 [v2.3.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.3.0) 的发布页。
 
 这是个人同人项目，与游戏官方无关联。
