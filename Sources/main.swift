@@ -11,7 +11,7 @@ if CommandLine.arguments.contains("--check") {
 } else {
     let app=NSApplication.shared
     app.setActivationPolicy(.accessory)
-    let desktop=Desktop()
+    let desktop=MainActor.assumeIsolated { Desktop() }
     app.delegate=desktop
     app.run()
 }

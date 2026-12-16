@@ -30,15 +30,18 @@ final class Disc:NSView {
         let r=bounds.width/2-8
         let position=pt((p.x-bounds.midX)/r,(bounds.midY-p.y)/r)
         cursor=Power.contains(position) ? position : nil
+        owner?.chatHover(cursor != nil && press == nil)
     }
     override func mouseEntered(with event:NSEvent) {track(event)}
     override func mouseMoved(with event:NSEvent) {track(event)}
-    override func mouseExited(with event:NSEvent) {cursor=nil}
+    override func mouseExited(with event:NSEvent) {cursor=nil;owner?.chatHover(false)}
     override func mouseDown(with event:NSEvent) {
         if event.modifierFlags.contains(.control) {rightMouseDown(with:event);return}
         track(event)
         guard let w=window,cursor != nil else {return}
+        if event.clickCount>=2 {owner?.cancelTap()}
         owner?.interruptInput()
+        owner?.chatHover(false)
         press=Press(start:w.convertPoint(toScreen:event.locationInWindow),origin:w.frame.origin,time:event.timestamp)
     }
     override func mouseDragged(with event:NSEvent) {
@@ -52,7 +55,7 @@ final class Disc:NSView {
         _=gesture.update(w.convertPoint(toScreen:event.locationInWindow))
         track(event)
         if gesture.moved {owner?.settle()}
-        else if gesture.isTap(at:event.timestamp,inside:cursor != nil) {owner?.tap()}
+        else if gesture.isTap(at:event.timestamp,inside:cursor != nil) {owner?.click(event.clickCount)}
     }
     override func rightMouseDown(with event:NSEvent) {
         owner?.interruptInput()

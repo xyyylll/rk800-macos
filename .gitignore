@@ -5,3 +5,14 @@ build/
 *.mp4
 .swiftpm/
 .build/
+
+# Local credentials and private chat data
+.env
+.env.*
+*.env
+*.pem
+*.key
+conversations*.json
+Connor-Memory*.json
+*.jsonl
+*.log

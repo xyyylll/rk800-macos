@@ -4,10 +4,37 @@ import QuartzCore
 private let prefs = UserDefaults.standard
 private let sizes = [88, 120, 156, 196]
 
-final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+@MainActor final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let panel=NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let view=Disc(frame:.zero)
     private let notice=ContactNotice()
+    private var chat:ChatController!
+    private var chattingMood:Mood?
+    private var pendingTap:DispatchWorkItem?
+    func cancelTap() {pendingTap?.cancel();pendingTap=nil}
+    func click(_ count:Int) {
+        cancelTap()
+        if count==2 {toggleChat();return}
+        if count>2 {return}
+        let work=DispatchWorkItem { [weak self] in self?.tap() }
+        pendingTap=work
+        DispatchQueue.main.asyncAfter(deadline:.now()+NSEvent.doubleClickInterval,execute:work)
+    }
+    func chatHover(_ inside:Bool){chat?.hover(inside)}
+    func toggleChat(notes:Bool=false) {
+        cancelTap()
+        if chat.visible && !notes {chat.hide();return}
+        interruptInput()
+        if !panel.isVisible {panel.orderFrontRegardless();updatePlayback()}
+        chat.show(notes:notes)
+    }
+    private func respond(_ mood:Mood?) {
+        guard pet.on,!paused,pet.demoTime == nil,pet.colorTime == nil,
+              pet.selected==chattingMood else {chattingMood=nil;return}
+        if mood != nil || chattingMood != nil {pet.choose(mood)}
+        chattingMood=mood
+    }
+    func windowDidMove(_ notification:Notification) {chat?.layout()}
     private var status:NSStatusItem!
     private var link:CADisplayLink?
     private var lastTime=0.0
@@ -24,12 +51,15 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         if let arg=CommandLine.arguments.firstIndex(of:"--measure"), CommandLine.arguments.count>arg+1 {
             probeURL=URL(fileURLWithPath:CommandLine.arguments[arg+1])
         }
+        chat=ChatController(disc:panel)
+        chat.pressed={ [weak self] in self?.toggleChat() }
+        chat.reaction={ [weak self] in self?.respond($0) }
         view.owner=self
         panel.title="RK800 · B1"
         panel.acceptsMouseMovedEvents=true
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
-        view.setAccessibilityLabel("RK800 · 单击开关，右键切换表情")
+        view.setAccessibilityLabel("RK800 · 单击开关，双击聊天，右键切换表情")
         view.setAccessibilityHelp("自然待机时，在头发上轻扫两个来回，或在眼睛附近停留 4 秒。")
         panel.isOpaque=false;panel.backgroundColor = .clear;panel.hasShadow=false
         panel.isFloatingPanel=true;panel.level = .floating;panel.hidesOnDeactivate=false
@@ -48,7 +78,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         view.layoutSubtreeIfNeeded()
         status=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         status.button?.image=NSImage(systemSymbolName:"circle.circle",accessibilityDescription:"RK800")
-        status.button?.toolTip="RK800 · B1 · 单击开关，右键切换表情"
+        status.button?.toolTip="RK800 · B1 · 单击开关，双击聊天，右键切换表情"
         let m=NSMenu();m.delegate=self;status.menu=m
         let timer=view.displayLink(target:self,selector:#selector(frame(_:)))
         link=timer
@@ -65,6 +95,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let x=max(f.minX,min(p.x-w/2,f.maxX-w))
         let y=max(f.minY,min(p.y-w/2,f.maxY-w))
         panel.setFrame(CGRect(x:x.rounded(),y:y.rounded(),width:w,height:w),display:true,animate:false)
+        chat?.layout()
         prefs.set(NSStringFromPoint(center),forKey:"center")
     }
     private var center:CGPoint {CGPoint(x:panel.frame.midX,y:panel.frame.midY)}
@@ -86,7 +117,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         if !panel.isVisible {panel.orderFrontRegardless()}
         updatePlayback()
     }
-    func tap() {pet.toggle();resume()}
+    func tap() {cancelTap();chat?.hide();chattingMood=nil;pet.toggle();resume()}
     @objc private func frame(_ sender:CADisplayLink) {
         let now=CACurrentMediaTime()
         let dt=lastTime>0 ? now-lastTime : 0
@@ -94,7 +125,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let prior=pet.personality.score
         pet.advance(min(0.08,dt),cursor:view.hovering,follow:tracking)
         if prior != pet.personality.score {prefs.set(pet.personality.score,forKey:Personality.key)}
-        notice.update(Message(pet),beside:panel)
+        notice.update(chat.visible ? nil:Message(pet),beside:panel)
         view.needsDisplay=true
         if dt>0 && now-sampleStart>0.5 {metrics.append(dt)}
         if now-sampleStart>=5.5 && !metrics.isEmpty {
@@ -130,6 +161,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
             item.tag=tag;item.target=self;item.state=checked ? .on : .off
         }
         m.addItem(.separator())
+        add(chat.visible ? "收起聊天":"与康纳聊天",40)
+        add("长期记忆…",41)
+        m.addItem(.separator())
         add(pet.on ? "关机 · 显示铭牌" : "开机 · 唤醒康纳",16)
         add("仅在圆盘内跟随鼠标",10,tracking)
         let faces=NSMenu()
@@ -162,7 +196,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     }
     @objc private func command(_ item:NSMenuItem){
         interruptInput()
+        cancelTap()
+        if (30...37).contains(item.tag) || [17,18].contains(item.tag) {chattingMood=nil}
         switch item.tag {
+        case 40:toggleChat()
+        case 41:toggleChat(notes:true)
         case 10:tracking.toggle();prefs.set(!tracking,forKey:"noFollow")
         case 11:paused.toggle();updatePlayback()
         case 12:pet.colors();resume()
@@ -180,7 +218,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         case 13:
             let s=screenAtPointer().visibleFrame
             move(CGPoint(x:s.maxX-size/2-34,y:s.midY));panel.orderFrontRegardless();updatePlayback()
-        case 14:if panel.isVisible {panel.orderOut(nil)} else {panel.orderFrontRegardless()};updatePlayback()
+        case 14:chat.hide();if panel.isVisible {panel.orderOut(nil)} else {panel.orderFrontRegardless()};updatePlayback()
         case 15:NSApp.terminate(nil)
         case 19...22:
             let tone=Mode(rawValue:item.tag-20)
@@ -194,5 +232,5 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{
         panel.orderFrontRegardless();updatePlayback();return true
     }
-    func applicationWillTerminate(_ notification: Notification) {link?.invalidate()}
+    func applicationWillTerminate(_ notification: Notification) {cancelTap();chat?.hide();link?.invalidate()}
 }
