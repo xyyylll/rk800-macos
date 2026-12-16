@@ -185,3 +185,101 @@ func desktopDemo() throws {
         try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:CommandLine.arguments.last!),options:.withoutOverwriting)
     }
 }
+
+// A quiet desktop, with the same artwork and click-through message geometry as the app.
+func interactionMovie(showcase:Bool=false) throws {
+    let bg=try wallpaper()
+    let art=CompanionArt()
+    let center=pt(340,578)
+    let size=156.0, r=size/2
+    let dial=CGRect(x:center.x-r-8,y:center.y-r-8,width:size+16,height:size+16)
+    let layout=NoticeView.placement(dial:dial,visible:CGRect(x:38,y:0,width:1474,height:944))
+    let frame=canvas()
+    var cached:CGImage?
+    var lastScale=0.0
+    // Share the same lens, pointer and captions across both chapters.
+    func draw(_ pet:Companion,_ q:CGPoint,zoom:Double,focusX:Double,
+              caption:String,chapter:Int,alpha:Double,fade:Double,click:Double = -1) throws {
+        let z=1+zoom*2.33, dx=(focusX-3.33*Double(center.x))*zoom, dy=(448-3.33*Double(center.y))*zoom
+        if z != lastScale || cached==nil {
+            let tile=canvas()
+            tile.interpolationQuality = .medium
+            tile.draw(bg,in:CGRect(x:dx,y:dy,width:1512*z,height:982*z))
+            cached=tile.makeImage()
+            lastScale=z
+        }
+        frame.draw(cached!,in:CGRect(x:0,y:0,width:1512,height:982))
+        frame.saveGState()
+        frame.translateBy(x:dx,y:dy);frame.scaleBy(x:z,y:z)
+        art.draw(frame,center:center,size:size,pet:pet)
+        if let message=Message(pet) {
+            let origin=pt(layout.frame.minX+18,layout.frame.minY+12)
+            drawMessage(frame,origin:origin,side:layout.side,state:message)
+        }
+        arrow(frame,pt(center.x+q.x*r,center.y-q.y*r),click)
+        frame.restoreGState()
+        if alpha>0 {
+            frame.saveGState()
+            frame.setAlpha(alpha)
+            let plate=CGColor(srgbRed:0.018,green:0.055,blue:0.12,alpha:0.79)
+            if showcase {
+                let title=chapter==1 ? "开关机与表情" : "互动彩蛋"
+                let x=686.0
+                rounded(frame,CGRect(x:544,y:48,width:424,height:64),32,plate)
+                textLine(frame,chapter==1 ? "01":"02",584,80,19,bold:true,alignCenter:true,opacity:0.78)
+                textLine(frame,title,x-4,80,20,bold:true,alignCenter:true)
+                frame.setFillColor(CGColor(srgbRed:0.38,green:0.85,blue:1,alpha:0.75))
+                frame.fill(CGRect(x:769,y:67,width:1.5,height:26))
+                textLine(frame,caption,864,80,23,bold:true,alignCenter:true)
+            } else {
+                let w=84+Double(caption.count)*24
+                rounded(frame,CGRect(x:756-w/2,y:51,width:w,height:55),27.5,plate)
+                textLine(frame,caption,756,78,22,bold:true,alignCenter:true)
+            }
+            frame.restoreGState()
+        }
+        if fade<1 {
+            frame.setFillColor(CGColor(srgbRed:0.018,green:0.04,blue:0.09,alpha:1-fade))
+            frame.fill(CGRect(x:0,y:0,width:1512,height:982))
+        }
+        try FileHandle.standardOutput.write(contentsOf:Data(bytesNoCopy:frame.data!,count:width*height*4,deallocator:.none))
+    }
+    if showcase {
+        var pet=Companion(seed:41)
+        let length=27.5
+        var seen=Set<Int>()
+        for i in 0..<Int(length*60) {
+            try autoreleasepool {
+                let t=Double(i)/60, remaining=length-t
+                let press=t<13 ? 2.4:24.65
+                let approach=ease((t-press+0.86)/0.76)-ease((t-press-0.09)/0.57)
+                let q=pt(1.54-0.91*approach,0.68-0.36*approach)
+                if i==144 || i==1479 {pet.toggle()}
+                if i==246 {pet.showAll()}
+                pet.advance(1/60,cursor:Power.contains(q) ? q:nil,allowContact:false)
+                if pet.demoTime != nil {seen.insert(pet.mood.rawValue)}
+                let title=t<1.64 ? "RK800":t<4.1 ? "单击开机":t<24 ? pet.mood.title:"单击关机"
+                let zoom=ease((t-0.21)/1.43)
+                try draw(pet,q,zoom:zoom,focusX:756,caption:title,chapter:1,
+                         alpha:ease(t/0.5)*ease(remaining/0.38),fade:ease(remaining/0.32),click:t-press+1)
+            }
+        }
+        precondition(seen.count==7 && pet.wake.serial==1 && !pet.on)
+        cached=nil
+    }
+    for take in SceneTake.allCases {
+        var pet=take.makePet()
+        for i in 0..<Int((60*take.duration).rounded()) {
+            try autoreleasepool {
+                let t=Double(i)/60, remaining=take.duration-t
+                let q=take.point(t)
+                pet.advance(1/60,cursor:Power.contains(q) ? q:nil)
+                let zoom=take == .gaze && !showcase ? ease((t-0.45)/1.69):take == .alive ? ease((remaining-0.45)/1.66):1.0
+                let fadeIn=take == .gaze && !showcase ? 1:ease(t/0.24)
+                let fadeOut=take == .alive ? 1:ease(remaining/0.24)
+                try draw(pet,q,zoom:zoom,focusX:458,caption:take.name,chapter:2,
+                         alpha:zoom*ease(t/0.42)*ease(remaining/0.36),fade:min(fadeIn,fadeOut))
+            }
+        }
+    }
+}

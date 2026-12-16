@@ -1,5 +1,6 @@
 import Foundation
 func verifyPet() {
+    verifyPersonality()
     verifyContact()
     for hz in [60,120] {
         let dt=1/Double(hz)

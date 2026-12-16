@@ -83,7 +83,7 @@ final class Acting {
         glass=Mode.allCases.map{Surfaces($0,size:textureSize)}
     }
     private let colors=[0x42BEFF,0xFFEF48,0xFF3735]
-    func draw(_ c:CGContext,center:CGPoint,size:Double,frame f:Performance,clock:Double,blink:Double=0,faceOnly:Bool=false) {
+    func draw(_ c:CGContext,center:CGPoint,size:Double,frame f:Performance,clock:Double,blink:Double=0,faceOnly:Bool=false,otherBlink:Double?=nil,dip:Double=0) {
         c.saveGState()
         c.translateBy(x:center.x,y:center.y);c.scaleBy(x:size/600,y:size/600)
         c.interpolationQuality = .high
@@ -117,7 +117,7 @@ final class Acting {
                 c.fillEllipse(in:CGRect(x:-285,y:-285,width:570,height:570))
             }
         }
-        c.setAlpha(1);c.draw(head,in:box)
+        c.setAlpha(1);c.translateBy(x:0,y:-dip);c.draw(head,in:box)
         c.scaleBy(x:1,y:-1);c.translateBy(x:-426,y:-402)
         c.setLineJoin(.round);c.setLineCap(.round)
         let small=max(0,min(1,(180-size)/92))
@@ -135,7 +135,7 @@ final class Acting {
         c.setLineWidth(6.9+small*2.1);c.strokeEllipse(in:diode)
         c.setStrokeColor(lampRGB(colors,levels));c.setAlpha(power)
         c.setLineWidth(4.9+small*1.7);c.strokeEllipse(in:diode);c.setAlpha(1)
-        for right in [false,true] {drawEye(c,right,f,blink,small)}
+        for right in [false,true] {drawEye(c,right,f,right ? (otherBlink ?? blink) : blink,small)}
         if small<0.9 {
             c.setStrokeColor(ink);c.setLineWidth(1.5)
             c.move(to:pt(410,362));c.addQuadCurve(to:pt(428,389),control:pt(423,374));c.strokePath()

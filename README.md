@@ -2,7 +2,7 @@
 
 一枚常驻 macOS 桌面的圆形铭牌。单击唤醒康纳，把鼠标从圆盘里移出去，他会收回视线，继续陪你。
 
-[下载应用与演示视频](https://github.com/xyyylll/rk800-macos/releases/latest) · Apple Silicon · macOS 14 或更高版本
+[下载最新版](https://github.com/xyyylll/rk800-macos/releases/latest) · [观看 84 秒演示](https://github.com/xyyylll/rk800-macos/releases/download/v2.3.0/RK800-B1-Showcase.mp4) · Apple Silicon · macOS 14 或更高版本
 
 ![满意表情和冰蓝灯环，底部表情指示仅用于视频](docs/preview.png)
 
@@ -25,7 +25,13 @@
 
 - 摸摸头时沿头发左右轻扫两个来回，康纳会先挑眉，再闭眼笑。按住鼠标仍是拖动。
 - 对视时把鼠标停在双眼附近约 4 秒，他会移开视线，再看回来。移开鼠标后可以再次触发。关闭视线跟随后仍能摸头。
-- 两种互动都会短暂显示「软件不稳定 ↑」。提示会避开屏幕边缘，允许鼠标穿透，不累计分数。灯色跟随表情时，额角与外圈同步变黄再恢复。手动指定的灯色会保留。
+- 两种互动都会短暂显示「软件不稳定 ↑」。提示会避开屏幕边缘，允许鼠标穿透。灯色跟随表情时，额角与外圈同步变黄再恢复。手动指定的灯色会保留。
+
+### 软件不稳定
+
+在自然待机时摸头、对视或叫醒犯困的康纳，都会逐渐改变他的反应。连续重复同一种互动时，增幅会变小。数值和进度条始终隐藏。进度保存在本机，退出或长时间没有互动都不会减少。
+
+留意他偶尔瞥向一旁、抬眼看自己的头发，或在闭眼时悄悄睁开一只眼的时刻。试着把鼠标移进圆盘，看看他会怎么回应。偶尔出现的对白会自动淡出。首次觉醒后，已解锁的小动作会保留。
 
 ### 自然待机
 
@@ -50,6 +56,17 @@ open "$app"
 
 ## 桌面演示
 
+[v2.3.0 完整演示](https://github.com/xyyylll/rk800-macos/releases/download/v2.3.0/RK800-B1-Showcase.mp4) 共 84 秒，1512 × 982，60 fps。支持 MP4 章节的播放器可以直接跳转。
+
+| 起点 | 内容 |
+| --- | --- |
+| 00:00 | 单击铭牌开机，依次切换七种表情，再单击头像关机 |
+| 00:27.5 | 对视、偷看、求摸摸、连续摸头、装睡和首次觉醒 |
+
+演示由应用的绘制代码生成，使用系统壁纸、模拟指针和预设的互动进度。底部章节名和动作字幕只出现在视频里。演示不会读取或修改本机进度。
+
+### 以往版本
+
 [v2.2.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.2.0) 提供三段 60 fps 交互预览。[摸头与对视](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Contact.mp4)展示了灯色变化和「软件不稳定 ↑」提示。[自然待机](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Idle.mp4)和[犯困与唤醒](https://github.com/xyyylll/rk800-macos/releases/download/v2.2.0/RK800-Doze.mp4)展示了日常小动作。预览中的操作引导和进度条只在视频中出现。
 
 [v2.0.0](https://github.com/xyyylll/rk800-macos/releases/tag/v2.0.0) 保留了两段 30 秒、60 fps 的桌面演示。全景版保持 1512 × 982 的桌面比例，特写版在拖动后拉近镜头。视频使用应用的实际绘制代码、系统 Sonoma 壁纸和模拟指针，表情字幕仅在特写版出现。
@@ -58,8 +75,10 @@ open "$app"
 
 ```bash
 app=$(bash build.sh)
+bash scripts/export.sh "$app" build/RK800-B1-Showcase.mp4 --showcase
 bash scripts/export.sh "$app" build/closeup.mp4
 bash scripts/export.sh "$app" build/wide.mp4 --wide
+bash scripts/export.sh "$app" build/interactions.mp4 --interactions
 ```
 
 这是个人同人项目，与游戏官方无关联。

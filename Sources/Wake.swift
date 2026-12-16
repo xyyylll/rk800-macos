@@ -9,6 +9,8 @@ struct WakeState {
     var look:Double=0
     var smile:Double=0
     var blink:Double=0
+    var otherBlink:Double?
+    var dip=0.0
     var pointerX=0.0, pointerY=0.0
     var serial:Double { 1-ramp(progress,0.045,0.345) }
     var brand:Double { 1-ramp(progress,0,0.25) }
@@ -187,7 +189,7 @@ final class WakeArt {
             if s.face<1 {
                 c.setAlpha(s.face);c.beginTransparencyLayer(in:box,auxiliaryInfo:nil)
             }
-            actor.draw(c,center:.zero,size:size,frame:frame,clock:s.clock,blink:s.blink,faceOnly:true)
+            actor.draw(c,center:.zero,size:size,frame:frame,clock:s.clock,blink:s.blink,faceOnly:true,otherBlink:s.otherBlink,dip:s.dip)
             if s.face<1 {c.endTransparencyLayer()}
         }
         c.restoreGState()

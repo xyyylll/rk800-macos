@@ -12,7 +12,7 @@ struct Contact {
     private var direction=0.0, lastMove = -10.0, lastHair = -10.0
     private var hairStart = -10.0, lastStroke = -10.0, glance = -10.0
     private var fix:CGPoint?
-    private var contactStart=0.0, exited=0.0, glanceSign=1.0
+    private var contactStart=0.0, exited=0.0
     private var latched=false, attention=0.0, anticipation=0.0
     private var effectStart = -10.0
     private var dismissed=false
@@ -85,7 +85,6 @@ struct Contact {
         if let q=fix, hypot(p.x-q.x,p.y-q.y)<0.12 {
             eyeTime=t-contactStart
             if eyeTime>=4 {
-                glanceSign=p.x>0 ? -1:1
                 begin(.shy)
             }
         } else {fix=p;contactStart=t;eyeTime=0}
@@ -100,6 +99,7 @@ struct Contact {
             petting(p)
             if !active {eyeContact(p,dt:dt)}
         } else {
+            if reaction == .stroke && age>0.93 {petting(p)}
             exited=eyes ? 0 : exited+dt
             if exited>0.12 {latched=false}
         }
@@ -109,21 +109,10 @@ struct Contact {
         attention+=(focus-attention)*(1-exp(-dt*(focus>attention ? 6:4)))
     }
 
-    func blink(_ idle:Double) -> Double {
-        guard active else {return idle}
-        let base=idle*(1-pulse(age,0.17,1.81,0.6))
-        let close=reaction == .stroke ? pulse(age-0.43,0.21,0.57,0.46) : pulse(age-0.02,0.088,0.032,0.15)
-        return max(base,close)
-    }
-
     func pose(_ base:Performance, sleepy:Double) -> Performance {
         guard active || attention>1e-7 || t-glance<1.61 else {return base}
         var f=base
         func mix(_ a:Mix,_ b:Mix,_ k:Double)->Mix {a*(1-k)+b*k}
-        func look(_ x:Double,_ y:Double)->Mix {
-            let k=x/12
-            return Mood.calm.unit+(Mood.unimpressed.unit-Mood.calm.unit)*k+(Mood.pleased.unit-Mood.calm.unit)*(y+k)
-        }
         let focus=attention*(1-sleepy)
         f.lids=mix(f.lids,Mood.calm.unit,focus)
         f.mouth=mix(f.mouth,Mood.calm.unit,focus)
@@ -134,26 +123,6 @@ struct Contact {
             // Tiny changes during the hold keep the four seconds of eye contact alive.
             f.eyebrows=mix(f.eyebrows,Mood.question.unit,0.34*anticipation)
             f.mouth=mix(f.mouth,Mood.pleased.unit,0.19*anticipation)
-            return f
-        }
-        let a=age
-        let light=pulse(a,0.44,0.67,0.81)
-        f.lamp=mix(f.lamp,Mood.question.unit,light)
-        if reaction == .stroke {
-            let soften=pulse(a-0.08,0.55,1.0,1.05)
-            let smile=pulse(a,0.64,1.31,1.14)
-            f.eyebrows=mix(f.eyebrows,Mood.pleased.unit,soften)
-            f.lids=mix(f.lids,Mood.pleased.unit,smile)
-            f.lids=mix(f.lids,Mood.sleep.unit,0.54*soften)
-            f.gaze=mix(f.gaze,look(0,-2),soften)
-            f.mouth=mix(f.mouth,Mood.pleased.unit,smile)
-        } else {
-            let aside=pulse(a-0.12,0.23,1.03,0.35)
-            let curious=0.34*(1-ease(a/0.6))+0.57*pulse(a-1.36,0.32,0.28,0.63)
-            f.eyebrows=mix(f.eyebrows,Mood.question.unit,curious)
-            f.gaze=mix(f.gaze,look(glanceSign*11.2,3.1),aside)
-            f.lids=mix(f.lids,Mood.unimpressed.unit,0.35*aside)
-            f.mouth=mix(f.mouth,Mood.pleased.unit,0.19*(1-ease(a/0.55))+0.77*pulse(a-1.28,0.62,0.42,0.96))
         }
         return f
     }

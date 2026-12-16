@@ -6,7 +6,8 @@ struct Companion {
     private(set) var power: Power
     private(set) var idle: Idle
     private(set) var contact = Contact()
-    private var interruptedBlink = 0.0
+    private(set) var personality:Personality
+    private var interruptedBlink = 0.0, interruptedRight=0.0, interruptedDip=0.0
     private var from = Performance(.calm)
     private var age = 2.0
     private(set) var selected: Mood?
@@ -18,7 +19,8 @@ struct Companion {
     private(set) var colorTime: Double?
     private var tintBeforeDemo: Mode?
 
-    init(on: Bool = false, tint: Mode? = nil, seed: UInt64 = .random(in:0...UInt64.max)) {
+    init(on: Bool = false, tint: Mode? = nil, seed: UInt64 = .random(in:0...UInt64.max), score:Int=0) {
+        personality=Personality(score:score,seed:seed)
         idle = Idle(seed:seed)
         power = Power(on:on)
         self.tint = tint
@@ -26,9 +28,13 @@ struct Companion {
 
     var wake: WakeState {
         var state = power.state
-        let blink = contact.blink(idle.blinkWeight)
-        state.blink = (blink + interruptedBlink*(1-ease(age/0.21))) * state.awake
-        state.blink = min(1,max(0,state.blink))
+        let pose=personality.output
+        let fade=1-ease(age/0.21)
+        let left=(pose?.left ?? idle.blinkWeight)+interruptedBlink*fade
+        let right=(pose?.right ?? idle.blinkWeight)+interruptedRight*fade
+        state.blink=min(1,max(0,left))*state.awake
+        state.otherBlink=min(1,max(0,right))*state.awake
+        state.dip=((pose?.dip ?? 0)+interruptedDip*fade)*state.awake
         return state
     }
     var natural: Bool { selected == nil && demoTime == nil }
@@ -37,7 +43,7 @@ struct Companion {
 
     // Mix the actual pose, including gaze and sleep, before applying the lamp override.
     private var acting: Performance {
-        contact.pose(basePose, sleepy:idle.sleepy)
+        personality.output?.f ?? contact.pose(basePose, sleepy:idle.sleepy)
     }
 
     private var basePose: Performance {
@@ -52,6 +58,10 @@ struct Companion {
             pose.mouth = pose.mouth*(1-k) + rest.mouth*k
             pose.lamp = pose.lamp*(1-k) + rest.lamp*k
             pose.gaze = pose.gaze*(1-k) + rest.gaze*k
+        }
+        if let initial=from.brightness {
+            let k=ease(age/0.6)
+            pose.brightness=initial*(1-k)+pose.lamp.value{$0.strength}*k
         }
         return pose
     }
@@ -81,7 +91,7 @@ struct Companion {
         let tracked = attention * (natural ? 1-ease(age/1.1) : 1)
         let gazeBlend = k*(1-tracked)
         f.gaze = f.gaze*gazeBlend + opening.gaze*(1-gazeBlend)
-        f.brightness = f.lamp.value { $0.strength }
+        f.brightness = k*f.lightStrength+(1-k)
         f.lamp = lamp(for:f.lamp)
         return f
     }
@@ -93,7 +103,11 @@ struct Companion {
 
     mutating func choose(_ mood: Mood?) {
         let old = acting
-        interruptedBlink = contact.blink(idle.blinkWeight) - idle.blinkWeight + interruptedBlink*(1-ease(age/0.21))
+        let previous=wake
+        interruptedBlink = previous.blink-idle.blinkWeight
+        interruptedRight = (previous.otherBlink ?? previous.blink)-idle.blinkWeight
+        interruptedDip = previous.dip
+        personality.interrupt()
         contact = Contact()
         if mood != nil && !on { power.tap() }
         from = old
@@ -128,14 +142,23 @@ struct Companion {
         choose(nil)
         idle.skipWait()
     }
-    mutating func cancelInput() { contact.cancelInput() }
+    mutating func cancelInput() { contact.cancelInput();personality.dismiss() }
+    mutating func skipIdleWait() { personality.skipWait() }
 
     mutating func advance(_ dt: Double, cursor: CGPoint?, follow: Bool = true, allowContact: Bool = true) {
         power.step(dt, pointer:follow ? cursor : nil)
         if on && power.state.progress == 1 {
             idle.advance(dt, pointer:cursor, natural:natural, follow:follow)
             if natural && allowContact {
-                contact.advance(dt, pointer:colorTime == nil ? cursor : nil, follow:follow)
+                let enabled=colorTime == nil
+                let p=enabled && !personality.blocksContact ? cursor:nil
+                let before=contact
+                contact.advance(dt,pointer:p,follow:follow)
+                let reaction=dt>0 && contact.age==0 ? contact.reaction:nil
+                let blink=idle.blinkWeight
+                let base=Expression(f:(reaction == nil ? contact:before).pose(basePose,sleepy:idle.sleepy),left:blink,right:blink)
+                personality.advance(dt,base:base,pointer:cursor,reaction:reaction,sleepy:idle.sleepy,enabled:enabled)
+                if personality.beat == .awakened {contact.cancelInput()}
             }
         }
         attention += ((power.aim == nil ? 0.0 : 1.0)-attention)*(1-exp(-16*dt))

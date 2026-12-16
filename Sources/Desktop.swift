@@ -12,7 +12,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
     private var link:CADisplayLink?
     private var lastTime=0.0
     var pet = Companion(on:prefs.bool(forKey:"power"),
-                        tint:Mode(rawValue:prefs.object(forKey:"tint") as? Int ?? -1))
+                        tint:Mode(rawValue:prefs.object(forKey:"tint") as? Int ?? -1),score:prefs.integer(forKey:Personality.key))
     private var tracking = !prefs.bool(forKey:"noFollow")
     private var size=Double(sizes.contains(prefs.integer(forKey:"size")) ? prefs.integer(forKey:"size") : 120)
     private var paused=false
@@ -91,8 +91,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDe
         let now=CACurrentMediaTime()
         let dt=lastTime>0 ? now-lastTime : 0
         lastTime=now
+        let prior=pet.personality.score
         pet.advance(min(0.08,dt),cursor:view.hovering,follow:tracking)
-        notice.update(pet.contact,beside:panel)
+        if prior != pet.personality.score {prefs.set(pet.personality.score,forKey:Personality.key)}
+        notice.update(Message(pet),beside:panel)
         view.needsDisplay=true
         if dt>0 && now-sampleStart>0.5 {metrics.append(dt)}
         if now-sampleStart>=5.5 && !metrics.isEmpty {
