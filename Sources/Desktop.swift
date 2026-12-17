@@ -8,6 +8,7 @@ private let sizes = [88, 120, 156, 196]
     let panel=NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     let view=Disc(frame:.zero)
     private let notice=ContactNotice()
+    private let ritual=TimeDesk()
     private var chat:ChatController!
     private var chattingMood:Mood?
     private var pendingTap:DispatchWorkItem?
@@ -54,6 +55,9 @@ private let sizes = [88, 120, 156, 196]
         chat=ChatController(disc:panel)
         chat.pressed={ [weak self] in self?.toggleChat() }
         chat.reaction={ [weak self] in self?.respond($0) }
+        chat.localReply={ [weak self] in self?.ritual.reply(to:$0) }
+        ritual.canShow={ [weak self] in self.map {$0.panel.isVisible && !$0.chat.visible} ?? false }
+        ritual.refresh={ [weak self] in self?.showRitual() }
         view.owner=self
         panel.title="RK800 · B1"
         panel.acceptsMouseMovedEvents=true
@@ -85,6 +89,10 @@ private let sizes = [88, 120, 156, 196]
         updateRate()
         timer.add(to:.main,forMode:.common)
         sampleStart=CACurrentMediaTime()
+        ritual.startClock()
+    }
+    private func showRitual() {
+        notice.update(chat.visible ? nil:(ritual.message() ?? Message(pet)),beside:panel)
     }
     func screenAtPointer() -> NSScreen {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]
@@ -125,7 +133,7 @@ private let sizes = [88, 120, 156, 196]
         let prior=pet.personality.score
         pet.advance(min(0.08,dt),cursor:view.hovering,follow:tracking)
         if prior != pet.personality.score {prefs.set(pet.personality.score,forKey:Personality.key)}
-        notice.update(chat.visible ? nil:Message(pet),beside:panel)
+        showRitual()
         view.needsDisplay=true
         if dt>0 && now-sampleStart>0.5 {metrics.append(dt)}
         if now-sampleStart>=5.5 && !metrics.isEmpty {
@@ -163,6 +171,8 @@ private let sizes = [88, 120, 156, 196]
         m.addItem(.separator())
         add(chat.visible ? "收起聊天":"与康纳聊天",40)
         add("长期记忆…",41)
+        m.addItem(.separator())
+        m.addItem(ritual.menuItem())
         m.addItem(.separator())
         add(pet.on ? "关机 · 显示铭牌" : "开机 · 唤醒康纳",16)
         add("仅在圆盘内跟随鼠标",10,tracking)
@@ -232,5 +242,5 @@ private let sizes = [88, 120, 156, 196]
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{
         panel.orderFrontRegardless();updatePlayback();return true
     }
-    func applicationWillTerminate(_ notification: Notification) {cancelTap();chat?.hide();link?.invalidate()}
+    func applicationWillTerminate(_ notification: Notification) {cancelTap();chat?.hide();link?.invalidate();ritual.stopClock()}
 }

@@ -2,6 +2,7 @@ import AppKit
 
 if CommandLine.arguments.contains("--check") {
     verifyPet()
+    verifyTimeRitual()
 } else if CommandLine.arguments.contains("--showcase") {
     try interactionMovie(showcase:true)
 } else if CommandLine.arguments.contains("--interactions") {

@@ -15,6 +15,8 @@ final class ChatModel:ObservableObject {
     let gpt:GPT
     @Published var focusToken=0
     var reaction:((Mood?)->Void)?
+    // Returns a reply only for an explicit whole-message time command.
+    var localReply:((String)->String?)?
     var isExporting=false
     private var release:Task<Void,Never>?
     init(vault:Vault,gpt:GPT) {
@@ -87,6 +89,10 @@ final class ChatModel:ObservableObject {
     func send() {
         guard canSend else {return}
         let message=text
+        if let reply=localReply?(message) {
+            if commit({$0.answerLocally(message,reply)}) {draft=""}
+            return
+        }
         let pin=["记住：","记住:","请记住：","请记住:"].contains{message.hasPrefix($0)}
         guard commit({$0.add(message,remember:pin)}) else {return}
         draft=""

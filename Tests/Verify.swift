@@ -20,7 +20,11 @@ func verify(_ gpt:GPT,live:Bool) async throws {
     precondition(!c.input().description.contains("芝麻"))
     let attrs=try FileManager.default.attributesOfItem(atPath:vault.file.path)
     precondition((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-    print("PASS restore, pin, isolate, forget, portable export, permissions")
+    var local=Archive()
+    local.answerLocally("预计30分钟","收到。")
+    local.add("你好",remember:false)
+    precondition(!local.input().description.contains("预计30分钟") && local.input().count==1)
+    print("PASS restore, pin, isolate, forget, portable export, permissions, local time turns")
     if live {
         let response=try await gpt.reply(b)
         print("记忆",response)

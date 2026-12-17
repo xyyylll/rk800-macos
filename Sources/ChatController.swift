@@ -34,6 +34,7 @@ final class ChatController:NSObject,NSWindowDelegate {
     var visible:Bool {bubble.isVisible}
     var pressed:()->Void = {}
     var reaction:((Mood?)->Void)? {get {model.reaction} set {model.reaction=newValue}}
+    var localReply:((String)->String?)? {get {model.localReply} set {model.localReply=newValue}}
 
     init(disc:NSPanel) {
         self.disc=disc
