@@ -193,12 +193,16 @@ struct Companion {
 
 final class CompanionArt {
     private let art = WakeArt(textureSize:512)
-    func draw(_ c:CGContext, center:CGPoint, size:Double, pet:Companion) {
+    func draw(_ c:CGContext, center:CGPoint, size:Double, pet:Companion, still:ClockOffLook?=nil) {
         c.saveGState()
         c.setShadow(offset:CGSize(width:0,height:-2),blur:5,color:CGColor(gray:0,alpha:0.33))
         c.setFillColor(inkColor(0x121E36))
         c.fillEllipse(in:CGRect(x:Double(center.x)-size/2+1,y:Double(center.y)-size/2+1,width:size-2,height:size-2))
         c.restoreGState()
-        art.draw(c,center:center,size:size,state:pet.wake,pose:pet.frame)
+        if let still {
+            art.draw(c,center:center,size:size,state:WakeState(progress:1,clock:0),still:still)
+        } else {
+            art.draw(c,center:center,size:size,state:pet.wake,pose:pet.frame)
+        }
     }
 }

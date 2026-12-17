@@ -125,7 +125,7 @@ final class WakeArt {
         g.drawRadialGradient(grad,startCenter:pt(256,256),startRadius:0,endCenter:pt(256,256),endRadius:256,options:[])
         glint=g.makeImage()!
     }
-    func draw(_ c:CGContext,center:CGPoint,size:Double,state s:WakeState,pose:Performance?=nil) {
+    func draw(_ c:CGContext,center:CGPoint,size:Double,state s:WakeState,pose:Performance?=nil,still:ClockOffLook?=nil) {
         c.saveGState()
         c.translateBy(x:center.x,y:center.y)
         let box=CGRect(x:-size/2,y:-size/2,width:size,height:size)
@@ -189,7 +189,7 @@ final class WakeArt {
             if s.face<1 {
                 c.setAlpha(s.face);c.beginTransparencyLayer(in:box,auxiliaryInfo:nil)
             }
-            actor.draw(c,center:.zero,size:size,frame:frame,clock:s.clock,blink:s.blink,faceOnly:true,otherBlink:s.otherBlink,dip:s.dip)
+            actor.draw(c,center:.zero,size:size,frame:frame,clock:s.clock,blink:s.blink,faceOnly:true,otherBlink:s.otherBlink,dip:s.dip,still:still)
             if s.face<1 {c.endTransparencyLayer()}
         }
         c.restoreGState()

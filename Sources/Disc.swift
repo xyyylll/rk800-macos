@@ -16,7 +16,7 @@ final class Disc:NSView {
     override func draw(_ rect:NSRect) {
         guard let c=NSGraphicsContext.current?.cgContext, let pet=owner?.pet else {return}
         c.clear(bounds)
-        art.draw(c,center:pt(bounds.midX,bounds.midY),size:bounds.width-16,pet:pet)
+        art.draw(c,center:pt(bounds.midX,bounds.midY),size:bounds.width-16,pet:pet,still:owner?.still)
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

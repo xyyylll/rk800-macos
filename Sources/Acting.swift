@@ -76,6 +76,15 @@ private func lips(_ m:Mood)->[Cubic] {
 
 final class Acting {
     private let head=portraitBase(fixedOnly:true)
+    private lazy var lowered=portraitBase(fixedOnly:true,look:.smile)
+    private lazy var tilted=portraitBase(fixedOnly:true,look:.tilt)
+    private func base(_ look:ClockOffLook?)->CGImage {
+        switch look {
+        case .smile: return lowered
+        case .tilt: return tilted
+        case .glasses, nil: return head
+        }
+    }
     private let mouthShapes=Mood.allCases.map(lips)
     private let eyes=[false,true].map{right in Mood.allCases.map{Lids($0,right)}}
     let glass:[Surfaces]
@@ -83,7 +92,7 @@ final class Acting {
         glass=Mode.allCases.map{Surfaces($0,size:textureSize)}
     }
     private let colors=[0x42BEFF,0xFFEF48,0xFF3735]
-    func draw(_ c:CGContext,center:CGPoint,size:Double,frame f:Performance,clock:Double,blink:Double=0,faceOnly:Bool=false,otherBlink:Double?=nil,dip:Double=0) {
+    func draw(_ c:CGContext,center:CGPoint,size:Double,frame f:Performance,clock:Double,blink:Double=0,faceOnly:Bool=false,otherBlink:Double?=nil,dip:Double=0,still:ClockOffLook?=nil) {
         c.saveGState()
         c.translateBy(x:center.x,y:center.y);c.scaleBy(x:size/600,y:size/600)
         c.interpolationQuality = .high
@@ -117,9 +126,10 @@ final class Acting {
                 c.fillEllipse(in:CGRect(x:-285,y:-285,width:570,height:570))
             }
         }
-        c.setAlpha(1);c.translateBy(x:0,y:-dip);c.draw(head,in:box)
+        c.setAlpha(1);c.translateBy(x:0,y:-dip);c.draw(base(still),in:box)
         c.scaleBy(x:1,y:-1);c.translateBy(x:-426,y:-402)
         c.setLineJoin(.round);c.setLineCap(.round)
+        if let still {c.concatenate(still.headTransform)}
         let small=max(0,min(1,(180-size)/92))
         let diode=CGRect(x:326,y:342,width:15,height:17)
         func lampRGB(_ values:[Int],_ weights:[Double])->CGColor {
@@ -135,6 +145,11 @@ final class Acting {
         c.setLineWidth(6.9+small*2.1);c.strokeEllipse(in:diode)
         c.setStrokeColor(lampRGB(colors,levels));c.setAlpha(power)
         c.setLineWidth(4.9+small*1.7);c.strokeEllipse(in:diode);c.setAlpha(1)
+        if let still {
+            drawStill(c,still,small)
+            c.restoreGState()
+            return
+        }
         for right in [false,true] {drawEye(c,right,f,right ? (otherBlink ?? blink) : blink,small)}
         if small<0.9 {
             c.setStrokeColor(ink);c.setLineWidth(1.5)
@@ -155,7 +170,81 @@ final class Acting {
         }
         c.closePath();c.strokePath();c.restoreGState()
     }
-    private func drawEye(_ c:CGContext,_ right:Bool,_ f:Performance,_ blink:Double,_ small:Double) {
+    private func drawStill(_ c:CGContext,_ look:ClockOffLook,_ small:Double) {
+        c.setStrokeColor(ink)
+        if look == .smile {
+            // Relaxed closed lids, distinct from the drooping sleep expression.
+            c.setLineWidth(4.7+small*1.6)
+            c.move(to:pt(344,404));c.addQuadCurve(to:pt(403,402),control:pt(375,384))
+            c.move(to:pt(458,401));c.addQuadCurve(to:pt(518,401),control:pt(483,382))
+            c.strokePath()
+        } else {
+            for right in [false,true] {
+                drawEye(c,right,Performance(.calm),0,small,brows:false)
+            }
+        }
+        if small<0.9 && look != .glasses {
+            c.setLineWidth(1.5)
+            c.move(to:pt(410,362));c.addQuadCurve(to:pt(428,389),control:pt(423,374));c.strokePath()
+        }
+        c.setFillColor(ink)
+        c.setLineWidth(1.65+small)
+        func brow(_ a:CGPoint,_ u:CGPoint,_ v:CGPoint,_ b:CGPoint) {
+            c.move(to:a);c.addCurve(to:b,control1:u,control2:v)
+            c.addCurve(to:a,control1:pt(v.x,v.y+10),control2:pt(u.x,u.y+3))
+            c.closePath();c.drawPath(using:.fillStroke)
+        }
+        switch look {
+        case .smile:
+            brow(pt(338,376),pt(356,362),pt(394,356),pt(404,366))
+            brow(pt(455,363),pt(466,353),pt(503,360),pt(523,372))
+        case .tilt:
+            brow(pt(349,361),pt(363,340),pt(392,332),pt(404,347))
+            brow(pt(458,350),pt(469,346),pt(511,357),pt(523,372))
+        case .glasses:
+            brow(pt(346,362),pt(360,352),pt(386,354),pt(405,350))
+            brow(pt(456,351),pt(468,334),pt(505,338),pt(524,352))
+            drawGlasses(c,small)
+        }
+        c.setStrokeColor(ink);c.setLineWidth(4.1+small*1.4)
+        switch look {
+        case .smile:
+            c.move(to:pt(400,492));c.addCurve(to:pt(466,491),control1:pt(414,515),control2:pt(451,516))
+        case .tilt:
+            c.move(to:pt(407,490));c.addQuadCurve(to:pt(459,491),control:pt(428,505))
+        case .glasses:
+            c.move(to:pt(414,496));c.addQuadCurve(to:pt(469,485),control:pt(453,501))
+        }
+        c.strokePath()
+    }
+
+    private func drawGlasses(_ c:CGContext,_ small:Double) {
+        // Clear lenses. Mirror the two rims about the bridge, leaving the LED exposed.
+        c.saveGState()
+        c.setStrokeColor(inkColor(0x090d16))
+        c.translateBy(x:431,y:403);c.rotate(by:-0.025)
+        for sign in [-1.0,1.0] {
+            c.saveGState();c.scaleBy(x:sign,y:1)
+            c.setLineWidth(4.6+small*1.7)
+            c.move(to:pt(11,-16))
+            c.addCurve(to:pt(93,-32),control1:pt(11,-39),control2:pt(58,-37))
+            c.addQuadCurve(to:pt(105,-17),control:pt(106,-31))
+            c.addCurve(to:pt(80,34),control1:pt(102,20),control2:pt(97,34))
+            c.addQuadCurve(to:pt(34,33),control:pt(54,37))
+            c.addQuadCurve(to:pt(11,-16),control:pt(13,30));c.closePath();c.strokePath()
+            c.setLineWidth(8+small*1.5)
+            c.move(to:pt(0,-21));c.addQuadCurve(to:pt(17,-27),control:pt(10,-21))
+            c.addCurve(to:pt(109,-30),control1:pt(29,-39),control2:pt(78,-36))
+            c.addLine(to:pt(113,-26));c.addLine(to:pt(104,-14));c.strokePath()
+            c.setFillColor(inkColor(0x090d16))
+            c.move(to:pt(90,-32));c.addLine(to:pt(113,-27));c.addLine(to:pt(104,-13))
+            c.closePath();c.fillPath()
+            c.restoreGState()
+        }
+        c.restoreGState()
+    }
+
+    private func drawEye(_ c:CGContext,_ right:Bool,_ f:Performance,_ blink:Double,_ small:Double,brows:Bool=true) {
         let sign=right ? -1.0:1.0
         let presets=eyes[right ? 1:0]
         let lidMix=f.lids*(1-blink)+Mood.sleep.unit*blink
@@ -199,6 +288,7 @@ final class Acting {
             c.move(to:pt(-11,y));c.addQuadCurve(to:pt(10,y-1),control:pt(-1,y+2));c.strokePath()
             c.restoreGState()
         }
+        guard brows else {c.restoreGState();return}
         c.translateBy(x:0,y:brow(\.browY)+1.2*blink);c.rotate(by:brow(\.tilt))
         let tailX=brow(\.tailX),curve=brow(\.curve)
         let tail=pt(tailX,-24),inner=pt(brow(\.innerX),-38)

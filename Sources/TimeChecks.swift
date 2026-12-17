@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // Regression checks for the time ritual. Fixed calendar and temporary directories only; no user data is read.
 func verifyTimeRitual() {
@@ -158,7 +158,64 @@ func verifyTimeRitual() {
         reopened.tick()
         precondition(reopened.message()==nil)
 
-        // 10. A failed save changes nothing in memory and reports no success.
+        precondition(reopened.keeper.log.looks==nil && reopened.still==nil)
+
+        // 10. The v1 fixture has no bag. Alternate chat and the menu action,
+        // reopening between draws to check both persistence and non-replay.
+        let legacy=TimeStore(dir:root.appendingPathComponent("legacy"))
+        try! FileManager.default.createDirectory(at:legacy.dir,withIntermediateDirectories:true)
+        try! Data(#"{"version":1,"history":[],"target":{"hour":18,"minute":30}}"#.utf8).write(to:legacy.file)
+        var round=Set<ClockOffLook>(), previous:ClockOffLook?
+        var desk=TimeDesk(directory:legacy.dir,calendar:cal)
+        precondition(desk.keeper.log.target?.minute==30 && desk.keeper.log.looks==nil)
+        desk.now={clock}
+        precondition(desk.perform(.start(minutes:15,name:nil)).saved)
+        for i in 0..<30 {
+            if i%2 == 0 {
+                precondition(desk.reply(to:"下班了")!.contains("先暂停"))
+            } else {
+                desk.clockOff()
+                precondition(desk.message() != nil)
+            }
+            let look=desk.still!
+            let saved=try! legacy.load()
+            precondition(saved.looks?.last==look && saved.task?.running==false)
+            precondition(previous != look && round.insert(look).inserted)
+            if i%3==2 {
+                precondition(round==Set(ClockOffLook.allCases))
+                round.removeAll()
+            }
+            previous=look
+            clock.addTimeInterval(5)
+            precondition(desk.reply(to:"收工")!.contains("已经下班"))
+            precondition(desk.still==look && desk.keeper.log.looks==saved.looks)
+            clock.addTimeInterval(2)
+            desk.tick()
+            precondition(desk.still==nil)
+            desk=TimeDesk(directory:legacy.dir,calendar:cal)
+            desk.now={clock}
+            precondition(desk.still==nil && desk.keeper.log.looks==saved.looks)
+            precondition(desk.perform(.clockOff).saved && desk.still==nil)
+            precondition(desk.reply(to:"再开工")!.hasPrefix("继续这项任务"))
+            precondition(desk.keeper.log.task?.running==true)
+        }
+        _=desk.perform(.clockOff)
+        precondition(desk.still != nil)
+        _=desk.perform(.resume)
+        precondition(desk.still==nil)
+        _=desk.perform(.clockOff)
+        let prior=desk.still!
+        clock.addTimeInterval(86400)
+        precondition(desk.perform(.clockOff).saved && desk.still != prior)
+
+        // 11. A failed save changes nothing in memory and reports no success.
+        let conflict=TimeStore(dir:root.appendingPathComponent("conflict"))
+        let failedDesk=TimeDesk(directory:conflict.dir,calendar:cal)
+        failedDesk.now={clock}
+        try! FileManager.default.createDirectory(at:conflict.file,withIntermediateDirectories:true)
+        precondition(!failedDesk.perform(.clockOff).saved && failedDesk.still==nil)
+        precondition(failedDesk.keeper.log.offAt==nil && failedDesk.keeper.log.looks==nil)
+
         let blocked=root.appendingPathComponent("blocked")
         let c=TimeDesk(directory:blocked,calendar:cal)
         c.now={clock}
@@ -168,5 +225,38 @@ func verifyTimeRitual() {
         precondition(c.reply(to:"预计30分钟")==TimeDesk.unsaved && c.keeper.log.task==nil)
     }
 
-    print("Time ritual: parser, midnight, forgotten timer, clock-off, reminders, storage, restart, failure passed")
+    verifyClockOffContours()
+    print("Time ritual: parser, midnight, forgotten timer, clock-off, reminders, storage, restart, failure, looks passed")
+}
+
+// Register the same ear and face paths used for the fill, clipping and final ink.
+// Check that removing translation and rotation alone suffices (no inverse scale).
+private func verifyClockOffContours() {
+    var points=[CGPoint]()
+    for path in [PortraitContour.ears,PortraitContour.face] {
+        path.applyWithBlock { element in
+            let e=element.pointee
+            let n:Int
+            switch e.type {
+            case .moveToPoint,.addLineToPoint: n=1
+            case .addQuadCurveToPoint: n=2
+            case .addCurveToPoint: n=3
+            case .closeSubpath: n=0
+            @unknown default: preconditionFailure()
+            }
+            for i in 0..<n {points.append(e.points[i])}
+        }
+    }
+    precondition(!points.isEmpty)
+    for look in ClockOffLook.allCases {
+        let t=look.headTransform
+        let angle=atan2(t.b,t.a)
+        let undo=CGAffineTransform(rotationAngle:-angle).translatedBy(x:-t.tx,y:-t.ty)
+        let error=points.map {p -> CGFloat in
+            let q=p.applying(t).applying(undo)
+            return hypot(q.x-p.x,q.y-p.y)
+        }.max()!
+        precondition(error<1e-9)
+        print("Portrait \(look.rawValue): \(points.count) registered points, max error \(error)")
+    }
 }

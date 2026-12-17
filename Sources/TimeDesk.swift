@@ -14,6 +14,15 @@ final class TimeDesk:NSObject {
     private(set) var storageOK=true
     private var banner:(text:String,until:Date)?
     private var timer:Timer?
+    private var portrait:(look:ClockOffLook,until:Date)?
+    private var summary:String?
+    var still:ClockOffLook? {portrait?.look}
+
+    func dismissStill() {
+        guard portrait != nil else {return}
+        portrait=nil
+        refresh()
+    }
     // Desktop decides whether a notice can be seen right now (dial visible, chat closed).
     var canShow:()->Bool = {true}
     var refresh:()->Void = {}
@@ -56,7 +65,22 @@ final class TimeDesk:NSObject {
     @discardableResult
     func perform(_ command:TimeCommand)->(text:String,saved:Bool) {
         var line=""
+        let before=keeper.log.offAt
         guard commit({line=$0.apply(command,now:now())}) else {return (Self.unsaved,false)}
+        // Publish only a committed edge, never a reminder, duplicate or restored log.
+        if keeper.log.offAt != before {
+            banner=nil
+            summary=nil
+            if command == .clockOff, let look=keeper.log.looks?.last {
+                summary=line
+                let seconds=6.0
+                portrait=(look,now().addingTimeInterval(seconds))
+                refresh()
+                DispatchQueue.main.asyncAfter(deadline:.now()+seconds) {[weak self] in self?.tick()}
+            } else {
+                dismissStill()
+            }
+        }
         return (line,true)
     }
     // Chat entry: only whole-message commands that fit the current state are taken.
@@ -71,6 +95,7 @@ final class TimeDesk:NSObject {
 
     func tick() {
         let t=now()
+        if let p=portrait, p.until<=t {dismissStill()}
         var probe=keeper
         if probe.settle(t) {commit {$0.settle(t)}}
         if storageOK && keeper.reminderDue(t) && canShow() && commit({$0.markReminded(t)}) {
@@ -118,6 +143,7 @@ final class TimeDesk:NSObject {
         }
         let recent=NSMenu()
         m.addItem(withTitle:"最近记录",action:nil,keyEquivalent:"").submenu=recent
+        if keeper.offToday(t), let summary {_=add(summary,nil,recent)}
         let history=keeper.log.history.suffix(5).reversed()
         if history.isEmpty {_=add("还没有完成的计时",nil,recent)}
         let f=DateFormatter();f.calendar=keeper.calendar;f.timeZone=keeper.calendar.timeZone;f.dateFormat="M/d HH:mm"
@@ -164,10 +190,10 @@ final class TimeDesk:NSObject {
     @objc private func pause() {run(.pause,"计时已暂停")}
     @objc private func resume() {run(.resume,keeper.log.task == nil ? "好，开工":"继续计时")}
     @objc private func cancel() {run(.cancel,"已取消，不计入")}
-    @objc private func clockOff() {
+    @objc func clockOff() {
         let result=perform(.clockOff)
-        if result.saved {flash("今天辛苦了。")}
-        alert(result.saved ? "下班收尾":"未完成",result.text)
+        guard result.saved else {alert("未完成",result.text);return}
+        flash(keeper.log.task == nil ? "今天辛苦了。":"计时已暂停，辛苦了。")
     }
     @objc private func clearTarget() {run(.target(nil),"已取消下班目标")}
     @objc private func presetTarget(_ item:NSMenuItem) {

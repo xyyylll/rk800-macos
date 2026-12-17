@@ -9,6 +9,7 @@ private let sizes = [88, 120, 156, 196]
     let view=Disc(frame:.zero)
     private let notice=ContactNotice()
     private let ritual=TimeDesk()
+    var still:ClockOffLook? {pet.on ? ritual.still:nil}
     private var chat:ChatController!
     private var chattingMood:Mood?
     private var pendingTap:DispatchWorkItem?
@@ -57,7 +58,10 @@ private let sizes = [88, 120, 156, 196]
         chat.reaction={ [weak self] in self?.respond($0) }
         chat.localReply={ [weak self] in self?.ritual.reply(to:$0) }
         ritual.canShow={ [weak self] in self.map {$0.panel.isVisible && !$0.chat.visible} ?? false }
-        ritual.refresh={ [weak self] in self?.showRitual() }
+        ritual.refresh={ [weak self] in
+            self?.showRitual()
+            self?.view.needsDisplay=true
+        }
         view.owner=self
         panel.title="RK800 · B1"
         panel.acceptsMouseMovedEvents=true
@@ -92,7 +96,8 @@ private let sizes = [88, 120, 156, 196]
         ritual.startClock()
     }
     private func showRitual() {
-        notice.update(chat.visible ? nil:(ritual.message() ?? Message(pet)),beside:panel)
+        let line=ritual.message() ?? (still == nil ? Message(pet):nil)
+        notice.update(chat.visible ? nil:line,beside:panel)
     }
     func screenAtPointer() -> NSScreen {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]
@@ -108,6 +113,7 @@ private let sizes = [88, 120, 156, 196]
     }
     private var center:CGPoint {CGPoint(x:panel.frame.midX,y:panel.frame.midY)}
     func interruptInput() {
+        ritual.dismissStill()
         view.cursor=nil
         pet.cancelInput()
         notice.hide()
@@ -125,11 +131,13 @@ private let sizes = [88, 120, 156, 196]
         if !panel.isVisible {panel.orderFrontRegardless()}
         updatePlayback()
     }
-    func tap() {cancelTap();chat?.hide();chattingMood=nil;pet.toggle();resume()}
+    func tap() {ritual.dismissStill();cancelTap();chat?.hide();chattingMood=nil;pet.toggle();resume()}
     @objc private func frame(_ sender:CADisplayLink) {
         let now=CACurrentMediaTime()
         let dt=lastTime>0 ? now-lastTime : 0
         lastTime=now
+        // Keep the underlying pose and interaction timers untouched until the still ends.
+        guard still == nil else {return}
         let prior=pet.personality.score
         pet.advance(min(0.08,dt),cursor:view.hovering,follow:tracking)
         if prior != pet.personality.score {prefs.set(pet.personality.score,forKey:Personality.key)}

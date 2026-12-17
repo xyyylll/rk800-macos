@@ -24,12 +24,32 @@ private func outline(_ spec:String)->CGPath {
     }
     return p
 }
-func portraitBase(fixedOnly:Bool = false)->CGImage {
+extension ClockOffLook {
+    // In design coordinates, rotate about the upper neck. The collar stays put.
+    var headTransform:CGAffineTransform {
+        switch self {
+        case .smile: return CGAffineTransform(translationX:0,y:14)
+        case .tilt: return CGAffineTransform(translationX:430,y:500)
+            .rotated(by:0.18).translatedBy(x:-430,y:-500)
+        case .glasses: return .identity
+        }
+    }
+}
+
+enum PortraitContour {
+    static let ears=outline("M 325 443 C 300 404 275 414 286 463 Q 299 516 330 502 L 345 480 Z M 534 432 C 553 395 580 404 573 454 Q 562 509 530 493 L 517 475 Z")
+    static let face=outline("M 307 345 C 310 250 374 233 459 245 Q 559 246 547 386 L 533 471 C 530 491 524 503 510 517 C 490 537 460 563 447 567 Q 436 571 418 568 C 396 561 359 531 339 510 Q 329 498 323 475 L 308 407 Z")
+}
+
+func portraitBase(fixedOnly:Bool = false,look:ClockOffLook?=nil)->CGImage {
     let c=bitmap(1200)
     c.translateBy(x:0,y:1200); c.scaleBy(x:2,y:-2); c.translateBy(x:-126,y:-102)
     c.setLineCap(.round); c.setLineJoin(.round)
     func mark(_ s:String,_ fill:CGColor?=ink,_ w:Double=0,_ edge:CGColor=ink) {
-        c.addPath(outline(s));c.setLineWidth(w);c.setStrokeColor(edge)
+        paint(outline(s),fill,w,edge)
+    }
+    func paint(_ path:CGPath,_ fill:CGColor?,_ w:Double=0,_ edge:CGColor=ink) {
+        c.addPath(path);c.setLineWidth(w);c.setStrokeColor(edge)
         if let f=fill { c.setFillColor(f); c.drawPath(using:w>0 ? .fillStroke:.fill) }
         else { c.strokePath() }
     }
@@ -47,6 +67,7 @@ func portraitBase(fixedOnly:Bool = false)->CGImage {
     mark(neck,paper)
     c.saveGState()
     c.addPath(outline(neck)); c.clip()
+    if look == .smile {c.translateBy(x:0,y:9)}
     mark("M 350 514 Q 386 575 446 591 Q 473 570 512 529 L 512 498 L 350 498 Z")
     c.restoreGState()
     mark(neck,nil,3.5)
@@ -56,17 +77,17 @@ func portraitBase(fixedOnly:Bool = false)->CGImage {
     mark("M 354 590 L 353 601 L 375 635 L 359 601 Z M 511 588 L 513 601 L 494 633 L 507 601 Z",shade)
     mark("M 420 627 L 446 627 L 464 654 L 402 654 Z")
     // Ears and cheek contour.
-    mark("M 325 443 C 300 404 275 414 286 463 Q 299 516 330 502 L 345 480 Z M 534 432 C 553 395 580 404 573 454 Q 562 509 530 493 L 517 475 Z",paper,4)
+    if let look {c.concatenate(look.headTransform)}
+    paint(PortraitContour.ears,paper,4)
     mark("M 293 447 Q 300 420 317 449 Q 308 441 304 446 Q 299 466 315 478 L 307 479 Q 300 475 299 465 L 296 456 L 300 441 Z M 546 443 Q 557 415 564 439 L 558 434 L 553 440 Q 568 459 546 475 L 549 466 Q 558 451 547 458 L 543 453 L 550 447 Z")
     mark("M 311 485 Q 323 488 322 475 M 542 481 Q 550 480 554 476 M 563 445 L 561 454",nil,2.5)
     // A single jaw contour owns both the fill boundary and the final ink line.
-    let face="M 307 345 C 310 250 374 233 459 245 Q 559 246 547 386 L 533 471 C 530 491 524 503 510 517 C 490 537 460 563 447 567 Q 436 571 418 568 C 396 561 359 531 339 510 Q 329 498 323 475 L 308 407 Z"
-    mark(face,paper)
+    paint(PortraitContour.face,paper)
     c.saveGState()
-    c.addPath(outline(face)); c.clip()
+    c.addPath(PortraitContour.face); c.clip()
     mark("M 320 448 C 341 506 383 542 420 569 L 329 547 Z M 536 453 C 523 507 485 537 447 568 L 548 536 Z",shade)
     c.restoreGState()
-    mark(face,nil,3.8)
+    paint(PortraitContour.face,nil,3.8)
     // Dark swept hair. The ivory breaks follow the direction of each lock.
     // Keep the highlight on the outside. A closed white stroke leaves slivers
     // between overlapping locks at the forehead and above the ears.
@@ -83,7 +104,10 @@ func portraitBase(fixedOnly:Bool = false)->CGImage {
         c.setStrokeColor(inkColor(0x54ceef));c.setLineWidth(4.8)
         c.strokeEllipse(in:CGRect(x:326,y:342,width:15,height:17))
     }
+    c.saveGState()
+    if look == .glasses {c.translateBy(x:0,y:-19)}
     mark("M 347 437 L 356 428 M 352 441 L 365 427 M 361 440 L 374 427 M 370 440 L 376 433 M 494 429 L 503 420 M 500 433 L 512 422 M 508 434 L 518 424 M 516 433 L 520 429",nil,1.35)
+    c.restoreGState()
     mark("M 431 409 L 435 451 L 416 440 Z",ink,2.8)
     mark("M 420 437 L 430 418 M 422 440 L 432 425 M 426 442 L 432 432 M 430 445 L 433 440",nil,1.3,paper)
     if !fixedOnly {

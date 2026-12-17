@@ -39,6 +39,23 @@ struct ClockTime:Codable,Equatable {
     var label:String {String(format:"%02d:%02d",hour,minute)}
 }
 
+enum ClockOffLook:String, Codable, CaseIterable {
+    case smile, tilt, glasses
+}
+
+// Persist only the shuffle state. A displayed portrait never survives a restart.
+struct LookBag:Codable,Equatable {
+    private(set) var last:ClockOffLook?
+    private var remaining:[ClockOffLook]=[]
+
+    mutating func draw() {
+        if remaining.isEmpty {
+            repeat {remaining=ClockOffLook.allCases.shuffled()} while remaining.last == last
+        }
+        last=remaining.removeLast()
+    }
+}
+
 struct TimeLog:Codable {
     var version=1
     var task:WorkTask?
@@ -47,6 +64,7 @@ struct TimeLog:Codable {
     // Calendar date (yyyy-MM-dd) of the target occurrence that was already announced.
     var remindedFor:String?
     var offAt:Date?
+    var looks:LookBag? // Absent in older version 1 files.
 }
 
 enum TimeCommand:Equatable {
@@ -214,6 +232,9 @@ struct TimeKeeper {
             lines.append("\(title(task))先暂停，累计 \(spoken(task.worked(now)))\(note)，不算完成，下次说「再开工」继续。")
         }
         log.offAt=now
+        var bag=log.looks ?? LookBag()
+        bag.draw()
+        log.looks=bag
         if !done.isEmpty, let note=feedback() {lines.append(note)}
         lines.append(lines.isEmpty ? "辛苦了，晚安。":"辛苦了，明天见。")
         return lines.joined()
@@ -324,7 +345,16 @@ struct TimeStore {
         let encoder=JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting=[.prettyPrinted,.sortedKeys]
-        try encoder.encode(log).write(to:file,options:.atomic)
-        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
+        // A permissions failure must not publish a new bag or offAt on disk.
+        let data=try encoder.encode(log)
+        let stage=dir.appendingPathComponent(".time-ritual-"+UUID().uuidString)
+        try data.write(to:stage,options:.withoutOverwriting)
+        do {
+            try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:stage.path)
+            guard rename(stage.path,file.path)==0 else {throw POSIXError(.init(rawValue:errno) ?? .EIO)}
+        } catch {
+            try? fm.removeItem(at:stage)
+            throw error
+        }
     }
 }
