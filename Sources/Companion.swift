@@ -18,6 +18,8 @@ struct Companion {
     private(set) var tint: Mode?
     private(set) var colorTime: Double?
     private var tintBeforeDemo: Mode?
+    // Visible gaze when a choice interrupts 回眸. Plain switches never set it.
+    private var glanceGaze: Mix?
 
     init(on: Bool = false, tint: Mode? = nil, seed: UInt64 = .random(in:0...UInt64.max), score:Int=0) {
         personality=Personality(score:score,seed:seed)
@@ -91,6 +93,10 @@ struct Companion {
         let tracked = attention * (natural ? 1-ease(age/1.1) : 1)
         let gazeBlend = k*(1-tracked)
         f.gaze = f.gaze*gazeBlend + opening.gaze*(1-gazeBlend)
+        if let g = glanceGaze {
+            let w = ease(age/CheekGlance.release)
+            f.gaze = g*(1-w) + f.gaze*w
+        }
         f.brightness = k*f.lightStrength+(1-k)
         f.lamp = lamp(for:f.lamp)
         return f
@@ -103,6 +109,7 @@ struct Companion {
 
     mutating func choose(_ mood: Mood?) {
         let old = acting
+        glanceGaze = contact.cheek.eyes > 0 ? frame.gaze : nil
         let previous=wake
         interruptedBlink = previous.blink-idle.blinkWeight
         interruptedRight = (previous.otherBlink ?? previous.blink)-idle.blinkWeight
@@ -153,7 +160,9 @@ struct Companion {
                 let enabled=colorTime == nil
                 let p=enabled && !personality.blocksContact ? cursor:nil
                 let before=contact
-                contact.advance(dt,pointer:p,follow:follow)
+                let calm=enabled && personality.beat == .resting && personality.output == nil
+                    && idle.sleepy<0.01 && idle.dozing<0.01
+                contact.advance(dt,pointer:p,follow:follow,mayGlance:calm)
                 let reaction=dt>0 && contact.age==0 ? contact.reaction:nil
                 let blink=idle.blinkWeight
                 let base=Expression(f:(reaction == nil ? contact:before).pose(basePose,sleepy:idle.sleepy),left:blink,right:blink)
@@ -173,6 +182,7 @@ struct Companion {
         }
         if wake.progress == 1 || !on {
             age += dt
+            if age >= CheekGlance.release { glanceGaze = nil }
             if let t = demoTime {
                 if t+dt >= Reel.length { choose(nil) }
                 else { demoTime = t+dt }
